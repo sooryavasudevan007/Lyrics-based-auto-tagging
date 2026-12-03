@@ -20,7 +20,7 @@ Submitted as a 4-page ISMIR-format paper: [`paper/DP1_progress_report.pdf`](pape
 | Shared evaluation harness: annotation, retrieval, per-category, thresholds, bootstrap | Soorya | Done (`src/evaluate.py`, `docs/evaluation.md`); checked against scikit-learn |
 | Trivial and TF-IDF baselines | Soorya | Done (`scripts/run_baselines.py`) |
 
-| Sentence embeddings, classifier chains, tuning | Mansoor | Mostly done (see *Team results* below and *Mansoor's scripts and results*); second encoder and TF-IDF tuning in progress (`scripts/embed_lyrics.py`, `scripts/run_mansoor_chains.py`, `scripts/run_mansoor_embeddings.py`, `results/mansoor/`) |
+| Sentence embeddings, classifier chains, tuning | Mansoor | Done (see *Mansoor's scripts and results*): TF-IDF tuning and a second sentence encoder (bge-small) added Dec. 3; fine-tuning (Obj. 1 PI5) not started (`scripts/`, `results/mansoor/`) |
 | Stylistic features, error analysis, audio baseline | Harish | 12/15 PIs done; audio category interpretation and disagreement-example review (PI3–PI4) in progress; pretrained audio/fusion (PI5) not started |
 
 The frozen dataset has 83,633 songs by 11,838 artists and *K* = 112 tags; Section 2 gives the full statistics.
@@ -152,6 +152,27 @@ python scripts/embed_lyrics.py --model-dir /path/to/minilm_onnx --out data/proce
 python scripts/embed_glove_mean.py /path/to/glove-wiki-gigaword-100.gz
 python scripts/run_mansoor_embeddings.py --n-boot 200
 ```
+
+**Update (Dec. 3): TF-IDF tuning and second encoder** (validation split, tuned thresholds):
+
+| Model | Macro-F1 | MAP | P@10 | ROC-AUC |
+|---|---|---|---|---|
+| TF-IDF + LR, *C* = 3 (Soorya's TF-IDF settings) | .175 | .124 | .274 | .756 |
+| MiniLM (first window) + LR | .154 | .103 | .247 | .732 |
+| bge-small-en-v1.5 (first window, CLS) + LR | .155 | .102 | .237 | .732 |
+| Late fusion TF-IDF + bge (.8/.2) | .182 | .129 | .285 | .766 |
+| **Late fusion TF-IDF + MiniLM + bge (.7/.15/.15)** | **.186** | **.133** | **.294** | **.771** |
+
+- **TF-IDF tuning (Obj. 3 PI2, `scripts/tune_tfidf.py`, `results/mansoor/tfidf_grid.csv`):** one-factor-at-a-time search over n-grams, min_df, max_df, max_features and sublinear TF. The best setting (min_df = 2) gains only +.0006 macro-F1, so we keep the original TF-IDF settings with *C* = 3. Sublinear TF matters (−.017 without it); bigrams add +.003.
+- **Second encoder (Obj. 1 PI3, `scripts/run_mansoor_encoder2.py`, `results/mansoor/summary_encoders.md`):** bge-small matches MiniLM (macro-F1 difference +.0006, 95% CI [−.004, +.005]) and is also below TF-IDF (−.020 [−.025, −.015]). Encoding the first 256-token window of all 83,633 songs took about 95 min on 2 CPU threads (MiniLM, up to 3 windows: 138 min); both store 384-dim vectors.
+- **Fusion:** adding both encoders to TF-IDF gives the best model, +.010 macro-F1 [+.007, +.014] and +.008 MAP [+.006, +.010] over TF-IDF alone (paired artist bootstrap, 200 resamples; `paired_bootstrap_encoders.json`). Fusion weights are chosen on validation, so these gains are optimistic until the test run.
+
+```bash
+python scripts/tune_tfidf.py
+python scripts/embed_lyrics.py --model-dir /path/to/bge_small --out data/processed/emb_bge --max-chunks 1 --pooling cls --model-name "bge-small-en-v1.5 (fp32 ONNX)"
+python scripts/run_mansoor_encoder2.py --n-boot 200
+```
+bge-small uses the same uncased BERT WordPiece vocabulary as MiniLM, so the MiniLM `tokenizer.json` is reused with bge's `model.onnx`.
 
 Setup notes: the MiniLM weights were used as an ONNX export (`model.onnx` + `tokenizer.json`) because the Hugging Face hub was not reachable from the compute environment; embedding fit times in the CSVs were measured with other jobs running, so they are not clean timings.
 
