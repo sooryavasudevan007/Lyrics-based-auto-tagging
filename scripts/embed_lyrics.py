@@ -10,6 +10,8 @@ The script is resumable: progress is checkpointed to --out every 100 batches.
 
 Usage:
   python scripts/embed_lyrics.py --model-dir /path/to/onnx_model_dir --out data/processed/emb_minilm
+  python scripts/embed_lyrics.py --model-dir /path/to/bge_small --out data/processed/emb_bge \
+      --max-chunks 1 --pooling cls --model-name "bge-small-en-v1.5 (fp32 ONNX)"
 """
 import argparse
 import gzip
@@ -40,6 +42,9 @@ def main():
     ap.add_argument("--max-chunks", type=int, default=3)
     ap.add_argument("--batch", type=int, default=32)
     ap.add_argument("--threads", type=int, default=2)
+    ap.add_argument("--pooling", choices=["mean", "cls"], default="mean",
+                    help="token pooling: mean (MiniLM / Sentence-BERT) or cls (BGE)")
+    ap.add_argument("--model-name", default="all-MiniLM-L6-v2 (fp32 ONNX, Xenova export)")
     args = ap.parse_args()
     out = Path(args.out); out.mkdir(parents=True, exist_ok=True)
     md = Path(args.model_dir)
@@ -104,7 +109,10 @@ def main():
             ii[r, :len(seq)] = seq; mm[r, :len(seq)] = 1
         h = sess.run(None, {"input_ids": ii, "attention_mask": mm,
                             "token_type_ids": np.zeros_like(ii)})[0]
-        e = (h * mm[..., None]).sum(1) / mm.sum(1, keepdims=True)
+        if args.pooling == "cls":
+            e = h[:, 0, :].copy()
+        else:
+            e = (h * mm[..., None]).sum(1) / mm.sum(1, keepdims=True)
         e /= np.linalg.norm(e, axis=1, keepdims=True)
         emb[idx] = e.astype(np.float16); done[idx] = True
         k += 1
@@ -113,7 +121,7 @@ def main():
             rate = (b + len(idx)) / (time.time() - t0)
             log(f"  {done.sum():,}/{n:,} windows  {rate:.0f}/s  eta {(len(todo) - b) / rate / 60:.0f} min")
     emb.flush(); np.save(done_f, done)
-    json.dump({"model": "all-MiniLM-L6-v2 (fp32 ONNX, Xenova export)", "chunk_tokens": args.chunk,
+    json.dump({"model": args.model_name, "pooling": args.pooling, "chunk_tokens": args.chunk,
                "max_chunks": args.max_chunks, "n_windows": int(n), "seconds": round(time.time() - t0, 1),
                "threads": args.threads}, open(out / "info.json", "w"), indent=1)
     log(f"done in {(time.time() - t0) / 60:.1f} min")
