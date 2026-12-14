@@ -41,6 +41,25 @@ def main():
     reviewed = pd.read_csv(root / "errors/review_sample.csv", dtype={"id": str}, keep_default_na=False)
     review_done = bool(len(reviewed) and reviewed.reviewed.astype(str).str.lower().eq("true").all()
                        and reviewed.pattern.str.strip().ne("").all())
+    audio_findings_done = (root / "audio/validation_findings.md").is_file()
+    audio_review_status = "done" if audio_findings_done else "in progress"
+    fusion_evidence = "audio_fusion/validation_findings.md"
+    fusion_dir = root / "audio_fusion"
+    fusion_done = (root / fusion_evidence).is_file() and all(
+        (fusion_dir / name).is_file()
+        for name in ("run_info.json", "summary_val.csv", "category_gains_val.csv", "weight_sweep_val.csv")
+    )
+    if fusion_done:
+        fusion_info = json.loads((fusion_dir / "run_info.json").read_text())
+        fusion_summary = pd.read_csv(fusion_dir / "summary_val.csv")
+        fused = fusion_summary[(fusion_summary.model == fusion_info["fusion_model"]) &
+                               (fusion_summary.thresholds == "tuned_on_val")].iloc[0]
+        fusion_sentence = (
+            f"VGGish–lyrics late fusion achieved macro-F1 {fused.macro_F1:.3f} and MAP {fused.MAP:.3f} "
+            "on the same validation songs."
+        )
+    else:
+        fusion_sentence = "Pretrained audio embeddings and late fusion remain stretch work."
     status = [
         (1, 1, "Text statistics for all songs", "done", "stylistic/features_all.csv.gz"),
         (1, 2, "Repetition and phonetic end-rhyme features", "done", "stylistic/features_all.csv.gz"),
@@ -54,9 +73,10 @@ def main():
         (2, 5, "Word contributions for selected tags", "done", "errors/selected_tag_terms.csv"),
         (3, 1, "MFCC and spectral features for fixed 10k", "done" if audio_info["features_extracted"] == 10000 else "in progress", "audio/run_info.json"),
         (3, 2, "Audio LR and lyrics on identical songs", "done", "audio/summary_val.csv"),
-        (3, 3, "Audio/lyrics category comparison", "in progress", "audio/per_category_comparison.csv"),
-        (3, 4, "Modality disagreements and examples", "in progress", "audio/modality_disagreements.csv"),
-        (3, 5, "Pretrained audio embeddings + late fusion", "not started", "Stretch task"),
+        (3, 3, "Audio/lyrics category comparison", audio_review_status, "audio/validation_findings.md"),
+        (3, 4, "Modality disagreements and examples", audio_review_status, "audio/validation_findings.md"),
+        (3, 5, "Pretrained audio embeddings + late fusion", "done" if fusion_done else "not started",
+         fusion_evidence if fusion_done else "Stretch task"),
     ]
     for obj, pi, desc, state, evidence in status:
         if state == "done" and not (root / evidence).is_file():
@@ -80,7 +100,7 @@ def main():
         "Next I will repeat the analysis for the team's final selected model and examine rare-tag threshold behavior without using the test set.",
         f"I obtained and verified all 10,000 selected audio clips, retaining 6,857 training, 1,555 validation and 1,588 test songs, and extracted 53 MFCC/spectral summary features per clip. "
         f"On the identical training/validation subset, audio LR achieved macro-F1 {a.macro_F1:.3f} and MAP {a.MAP:.3f}, versus {l.macro_F1:.3f} and {l.MAP:.3f} for the selected matched lyrics model ({lyrics_name}). "
-        "Per-category interpretation and review of modality-disagreement examples are in progress; their generated tables are preliminary, and pretrained audio embeddings and audio-lyrics late fusion remain unstarted stretch work.",
+        f"{fusion_sentence}",
     ]
     date = datetime.now(ZoneInfo("America/Vancouver")).date().isoformat()
     done = sum(row[3] == "done" for row in status)
@@ -95,14 +115,20 @@ def main():
                   markdown(style[["model", "thresholds", "macro_F1", "micro_F1", "MAP", "P@10", "ROC-AUC"]]), "",
                   "### Matched audio subset", "", "Both modalities train on the same 6,857 songs and score the same 1,555 validation songs. These results should not be compared directly to models trained on all 57,348 training songs.", "",
                   markdown(audio[["model", "thresholds", "macro_F1", "micro_F1", "MAP", "P@10", "ROC-AUC"]]), "",
-                  "## Error-analysis findings", "",
+                  "See the [category comparison and disagreement examples](../results/Harish/audio/validation_findings.md) for the MFCC comparison.", ""])
+    if fusion_done:
+        lines.extend(["### Pretrained audio and lyrics fusion", "",
+                      f"See the [PI5 findings](../results/Harish/{fusion_evidence}) for category gains and the fusion protocol.", "",
+                      markdown(fusion_summary.loc[fusion_summary.thresholds == "tuned_on_val",
+                              ["model", "macro_F1", "micro_F1", "MAP", "P@10", "ROC-AUC"]]), ""])
+    lines.extend(["## Error-analysis findings", "",
                   f"The {n_review}-row qualitative sample has equal counts by category; it is exploratory and is not a representative estimate of error-pattern prevalence. Reviews were performed by the assistant using the full local lyrics and observed/predicted tags. Musical attributes were not independently checked against audio.", "",
                   "Era and nationality labels usually lack direct support in lyrics; performer voice, covers and instrumentation can depend on the recording. Genre errors often involve nearby overlapping labels. The combined-model review includes plausible love predictions without observed annotations, missed love/party labels despite relevant cues, and a Christian prediction from religious imagery in a metal-tagged song. The separate TF-IDF reference misses two Christian-tagged songs with overt religious cues. Missing social tags must not be treated as verified semantic negatives.", "",
                   "The baseline's 0.01 threshold is an important source of extra predictions for rare tags. For example, its Canadian prediction occurs on 9,740 validation songs although only 173 have that observed label, and mellow occurs on 4,374 songs with 114 observed positives. Error-pair counts therefore include each extra tag's marginal rate and conditional lift; common extra tags do not by themselves prove a specific semantic confusion. These counts describe the TF-IDF reference; the selected model's own rates are in its error tables.", "",
                   markdown(correlations), "", "## Audio access and provenance", "",
                   "**Yes: all 10,000 clips have been obtained and verified.** The public mirror covers every ID in the fixed manifest. Each clip was checked against archive CRC32 and uncompressed size, and its SHA256 was recorded. Original-author delivery was not requested or confirmed; acquisition used a third-party mirror pinned to an exact revision.", "",
                   "Source: <https://huggingface.co/datasets/Leon299/music4all/tree/a391160e3e17f351d5ab2d05439a7d3d7f0440eb>. The authors' official access route is <https://sites.google.com/view/contact4music4all>. See `results/Harish/data_provenance.json` and `results/Harish/audio/clip_checksums.csv` for the local acquisition record.", "",
-                  "The November 13 access condition is satisfied for the matched MFCC baseline. MFCC summaries are a limited audio reference; these results do not establish what a stronger audio encoder could achieve. Objective 3 PI5 remains stretch.", "",
+                  "The November 13 access condition is satisfied for the matched MFCC baseline. MFCC summarizes spectral and cepstral properties and provides a reference for comparing higher-capacity audio encoders.", "",
                   "## Reproduction", "", "See [experiment_reproducibility.md](../docs/experiment_reproducibility.md) for installation, frozen-data restoration and commands. Raw lyrics, audio, private review text, serialized models and large score arrays are excluded from Git. Numeric features, metrics, review notes and provenance are included.", ""])
     (C.REPORTS_DIR / "implementation_progress.md").write_text("\n".join(lines))
     write_json(root / "pi_status.json", [{"objective": o, "pi": pi, "status": state, "description": desc,
@@ -130,7 +156,7 @@ def main():
         short = [
             f"I extracted 15 stylistic features for all 83,633 songs and evaluated stylistic-only and combined models with the shared harness. Validation macro-F1/MAP are {s.macro_F1:.3f}/{s.MAP:.3f} for style alone and {c.macro_F1:.3f}/{c.MAP:.3f} with TF-IDF, versus {b.macro_F1:.3f}/{b.MAP:.3f} for TF-IDF alone. Category comparisons and feature-importance analysis are complete; next is coordination with final model tuning.",
             f"I analyzed the best completed lyrics model ({error_info['model']}) with {n_review} category-balanced reviewed error rows, tag-pair tables and word contributions. Genre overlap, non-lyrical attributes and incomplete social tags recur; length correlates with song-level F1 (rho {length.spearman_rho:.3f}), whereas repetition is weak (rho {repetition.spearman_rho:.3f}). Next is repeating the analysis for the team's final selected model.",
-            f"All 10,000 audio clips were obtained from a pinned public mirror and verified, and MFCC/spectral features were extracted. Matched-subset audio macro-F1/MAP are {a.macro_F1:.3f}/{a.MAP:.3f}, versus {l.macro_F1:.3f}/{l.MAP:.3f} for the best matched lyrics candidate, using 6,857 training and 1,555 validation songs. Category/disagreement review is in progress; pretrained audio embeddings and fusion remain stretch, and test evaluation is still pending.",
+            f"All 10,000 audio clips were obtained from a pinned public mirror and verified, and MFCC/spectral features were extracted. Matched-subset audio macro-F1/MAP are {a.macro_F1:.3f}/{a.MAP:.3f}, versus {l.macro_F1:.3f}/{l.MAP:.3f} for the best matched lyrics candidate, using 6,857 training and 1,555 validation songs. {fusion_sentence}",
         ]
         replacement = r"\textbf{Harish Pugazhenthi Sasikala} (stylistic features, error analysis, audio baseline). " + " ".join(
             rf"\emph{{Objective {i}:}} " + tex_escape(p) for i, p in enumerate(short, 1))

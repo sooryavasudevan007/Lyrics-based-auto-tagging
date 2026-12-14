@@ -86,22 +86,22 @@
   {
     "objective": 3,
     "pi": 3,
-    "status": "in progress",
+    "status": "done",
     "description": "Audio/lyrics category comparison",
-    "evidence": "audio/per_category_comparison.csv"
+    "evidence": "audio/validation_findings.md"
   },
   {
     "objective": 3,
     "pi": 4,
-    "status": "in progress",
+    "status": "done",
     "description": "Modality disagreements and examples",
-    "evidence": "audio/modality_disagreements.csv"
+    "evidence": "audio/validation_findings.md"
   },
   {
     "objective": 3,
     "pi": 5,
-    "status": "not started",
+    "status": "done",
     "description": "Pretrained audio embeddings + late fusion",
-    "evidence": "Stretch task"
+    "evidence": "audio_fusion/validation_findings.md"
   }
 ]
