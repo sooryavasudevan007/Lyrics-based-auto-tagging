@@ -1,0 +1,22 @@
+{
+ "config": "min_df2",
+ "C": 3.0,
+ "n_features": 200000,
+ "macro_F1_tuned": 0.17573036112864507,
+ "micro_F1_tuned": 0.23339484042068043,
+ "MAP": 0.1245028165000961,
+ "P10": 0.26785714285714285,
+ "ROC_AUC": 0.7558683637731252,
+ "vec_s": 22.4,
+ "fit_s": 182.1,
+ "params": {
+  "ngram_range": [
+   1,
+   2
+  ],
+  "sublinear_tf": true,
+  "min_df": 2,
+  "max_df": 0.5,
+  "max_features": 200000
+ }
+}
