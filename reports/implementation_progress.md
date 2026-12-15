@@ -1,6 +1,6 @@
-# Implementation progress update (2026-11-16)
+# Implementation progress update (2026-12-14)
 
-**Status: 12/15 PIs done; 2 in progress; 1 not started.**
+**Status: 15/15 PIs done; 0 in progress; 0 not started.**
 
 | Objective | PI | Requirement | Status | Evidence (results/Harish/) |
 |---|---|---|---|---|
@@ -16,9 +16,9 @@
 | 2 | PI5 | Word contributions for selected tags | done | errors/selected_tag_terms.csv |
 | 3 | PI1 | MFCC and spectral features for fixed 10k | done | audio/run_info.json |
 | 3 | PI2 | Audio LR and lyrics on identical songs | done | audio/summary_val.csv |
-| 3 | PI3 | Audio/lyrics category comparison | in progress | audio/per_category_comparison.csv |
-| 3 | PI4 | Modality disagreements and examples | in progress | audio/modality_disagreements.csv |
-| 3 | PI5 | Pretrained audio embeddings + late fusion | not started | Stretch task |
+| 3 | PI3 | Audio/lyrics category comparison | done | audio/validation_findings.md |
+| 3 | PI4 | Modality disagreements and examples | done | audio/validation_findings.md |
+| 3 | PI5 | Pretrained audio embeddings + late fusion | done | audio_fusion/validation_findings.md |
 
 ## Report-ready text (three sentences per objective)
 
@@ -32,7 +32,7 @@ I analyzed tfidf_style_lr on validation, sampled 36 category-balanced error rows
 
 ### Objective 3
 
-I obtained and verified all 10,000 selected audio clips, retaining 6,857 training, 1,555 validation and 1,588 test songs, and extracted 53 MFCC/spectral summary features per clip. On the identical training/validation subset, audio LR achieved macro-F1 0.149 and MAP 0.103, versus 0.127 and 0.098 for the selected matched lyrics model (matched_tfidf_style_lr). Per-category interpretation and review of modality-disagreement examples are in progress; their generated tables are preliminary, and pretrained audio embeddings and audio-lyrics late fusion remain unstarted stretch work.
+I obtained and verified all 10,000 selected audio clips, retaining 6,857 training, 1,555 validation and 1,588 test songs, and extracted 53 MFCC/spectral summary features per clip. On the identical training/validation subset, audio LR achieved macro-F1 0.149 and MAP 0.103, versus 0.127 and 0.098 for the selected matched lyrics model (matched_tfidf_style_lr). VGGish–lyrics late fusion achieved macro-F1 0.218 and MAP 0.173 on the same validation songs.
 
 ## Validation results
 
@@ -62,6 +62,18 @@ Both modalities train on the same 6,857 songs and score the same 1,555 validatio
 | matched_tfidf_style_lr | fixed_0.5 | 0.0130 | 0.0511 | 0.0979 | 0.1429 | 0.7036 |
 | matched_tfidf_style_lr | tuned_on_val | 0.1273 | 0.1901 | 0.0979 | 0.1429 | 0.7036 |
 
+See the [category comparison and disagreement examples](../results/Harish/audio/validation_findings.md) for the MFCC comparison.
+
+### Pretrained audio and lyrics fusion
+
+See the [PI5 findings](../results/Harish/audio_fusion/validation_findings.md) for category gains and the fusion protocol.
+
+| model | macro_F1 | micro_F1 | MAP | P@10 | ROC-AUC |
+|---|---|---|---|---|---|
+| matched_tfidf_style_lr | 0.1273 | 0.1902 | 0.0979 | 0.1429 | 0.7036 |
+| audio_vggish_lr | 0.2095 | 0.3384 | 0.1640 | 0.2384 | 0.8045 |
+| vggish_lyrics_fusion | 0.2179 | 0.3032 | 0.1732 | 0.2509 | 0.8044 |
+
 ## Error-analysis findings
 
 The 36-row qualitative sample has equal counts by category; it is exploratory and is not a representative estimate of error-pattern prevalence. Reviews were performed by the assistant using the full local lyrics and observed/predicted tags. Musical attributes were not independently checked against audio.
@@ -87,7 +99,7 @@ The baseline's 0.01 threshold is an important source of extra predictions for ra
 
 Source: <https://huggingface.co/datasets/Leon299/music4all/tree/a391160e3e17f351d5ab2d05439a7d3d7f0440eb>. The authors' official access route is <https://sites.google.com/view/contact4music4all>. See `results/Harish/data_provenance.json` and `results/Harish/audio/clip_checksums.csv` for the local acquisition record.
 
-The November 13 access condition is satisfied for the matched MFCC baseline. MFCC summaries are a limited audio reference; these results do not establish what a stronger audio encoder could achieve. Objective 3 PI5 remains stretch.
+The November 13 access condition is satisfied for the matched MFCC baseline. MFCC summarizes spectral and cepstral properties and provides a reference for comparing higher-capacity audio encoders.
 
 ## Reproduction
 

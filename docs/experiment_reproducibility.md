@@ -178,24 +178,48 @@ metrics are retained so selection is visible. Category tables and modality
 disagreement examples include observed support and song IDs. Missing clips are
 reported explicitly; the sample is never silently reduced to easier songs.
 
-MFCC summaries are a limited audio reference, not a bound on the best achievable
-audio performance. Pretrained audio embeddings and audio-lyrics fusion (Objective
-3 PI5) remain a separate stretch task.
+MFCC summaries provide the handcrafted-feature reference for the pretrained audio comparison.
+
+### Objective 3 PI5: pretrained audio and lyrics fusion
+
+PI5 uses Google's version 1 VGGish SavedModel. Extract the archive into a
+local directory containing `saved_model.pb` and `variables/`. The runner
+verifies the model files and each clip against the recorded SHA-256 hashes.
+[VGGish model download](https://www.kaggle.com/models/google/vggish/tensorFlow2/vggish/1).
+
+Install TensorFlow in the same environment as the experiment requirements.
+The validation run used TensorFlow 2.21.0 and FFmpeg 9.0.
+
+```bash
+python -m pip install 'tensorflow==2.21.0'
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python scripts/run_audio_fusion.py \
+  --vggish-model /path/to/vggish --audio-dir data/music4all/audios
+```
+
+VGGish mean-pools one 128-dimensional embedding from each of six evenly spaced
+one-second excerpts per clip. Standardization and one-vs-rest logistic regression
+use the 6,857 training songs. The lyrics reference uses the validation-selected
+matched TF-IDF and stylistic model from the MFCC run, retrained on those same
+training songs. Both score the same 1,555 validation songs in frozen tag order.
+
+The script evaluates a grid of audio weights at 0.1 intervals. The highest
+validation macro-F1 among blends using both models is selected, with MAP and
+then smaller audio weight breaking ties. The weight and annotation thresholds
+are tuned on validation, so the reported F1 and comparisons are exploratory.
+Fusion metrics, category gains versus lyrics, and run provenance are documented
+in the [PI5 validation findings](../results/Harish/audio_fusion/validation_findings.md).
 
 ## Current progress
 
 Stylistic features and error analysis are complete. Audio feature extraction and
 matched-subset model evaluation (Objective 3 PI1 and PI2) are complete.
-Audio category interpretation (PI3) and review of modality-disagreement examples
-(PI4) are **in progress**. The generated `audio/per_category_comparison.csv` and
-`audio/modality_disagreements.csv` files are preliminary supporting outputs;
-their presence does not mark these PIs complete. Pretrained audio embeddings
-and late fusion (PI5) have not started and remain stretch work.
+The [matched audio and lyrics validation findings](../results/Harish/audio/validation_findings.md)
+document the category comparison (PI3) and the highest-disagreement tags with
+example songs (PI4). The VGGish and late-fusion validation results complete PI5.
 
-The progress summary is **12 done, 2 in progress, 1 not started**.
-`python scripts/summarize_results.py --update-paper` regenerates the individual
-progress report, status JSON, figures and the contributor's manuscript entries
-with these statuses.
+The progress summary is **15 done, 0 in progress, 0 not started**.
+`python scripts/summarize_results.py` regenerates the individual progress report,
+status JSON and figures.
 
 ## Evaluation limits
 

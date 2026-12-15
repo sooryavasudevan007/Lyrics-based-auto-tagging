@@ -19,22 +19,20 @@ Submitted as a 4-page ISMIR-format paper: [`paper/DP1_progress_report.pdf`](pape
 | Tag categories: lexicon + documented manual review | Soorya | Done (`splits/category_overrides.csv`) |
 | Shared evaluation harness: annotation, retrieval, per-category, thresholds, bootstrap | Soorya | Done (`src/evaluate.py`, `docs/evaluation.md`); checked against scikit-learn |
 | Trivial and TF-IDF baselines | Soorya | Done (`scripts/run_baselines.py`) |
-
-| Sentence embeddings, classifier chains, tuning | Mansoor | Done (see *Mansoor's scripts and results*): TF-IDF tuning and a second sentence encoder (bge-small) added Dec. 3; fine-tuning (Obj. 1 PI5) not started (`scripts/`, `results/mansoor/`) |
-| Stylistic features, error analysis, audio baseline | Harish | 12/15 PIs done; audio category interpretation and disagreement-example review (PI3–PI4) in progress; pretrained audio/fusion (PI5) not started |
+| Sentence embeddings, classifier chains, tuning | Mansoor | Mostly done (see *Team results* below); second encoder and TF-IDF tuning in progress |
+| Stylistic features, error analysis, audio baseline | Harish | 15/15 PIs done |
 
 The frozen dataset has 83,633 songs by 11,838 artists and *K* = 112 tags; Section 2 gives the full statistics.
 
-**Individual progress (Harish): 12 done, 2 in progress, 1 not started.**
+**Individual progress (Harish): 15 done, 0 in progress, 0 not started.**
 
 | Objective | PI1 | PI2 | PI3 | PI4 | PI5 |
 |---|---|---|---|---|---|
 | Stylistic features | Done | Done | Done | Done | Done |
 | Error analysis | Done | Done | Done | Done | Done |
-| Audio baseline | Done | Done | In progress | In progress | Not started |
+| Audio baseline | Done | Done | Done | Done | Done |
 
-The audio category-comparison and modality-disagreement tables are preliminary;
-their interpretation and example-song review are in progress. Detailed evidence
+The [matched audio and lyrics validation findings](results/Harish/audio/validation_findings.md) include the category interpretation and ranked disagreement examples. Detailed evidence
 is in the [individual progress report](reports/implementation_progress.md) and
 [`results/Harish/pi_status.json`](results/Harish/pi_status.json).
 
@@ -82,9 +80,8 @@ Validation split; per-tag thresholds (and fusion weights) tuned on validation, s
 The stylistic-feature, error-analysis and matched audio pipelines are implemented in
 [`scripts/run_experiments.py`](scripts/run_experiments.py). Numeric features,
 validation metrics, reviewed errors, clip checksums and PI evidence are in
-[`results/Harish/`](results/Harish/). Twelve PIs are complete. Audio category interpretation and disagreement-example
-review (PI3–PI4) remain in progress; their generated tables are preliminary.
-Pretrained audio embeddings and audio–lyrics fusion (PI5) have not started.
+[`results/Harish/`](results/Harish/). All fifteen PIs are complete.
+The [VGGish–lyrics fusion findings](results/Harish/audio_fusion/validation_findings.md) report the matched validation comparison and category gains for PI5.
 
 See the [reproducibility instructions](docs/experiment_reproducibility.md) for
 installation, frozen-data restoration and commands, the
@@ -129,7 +126,7 @@ python scripts/summarize_results.py
 - **Nov. 17–20:**
   - **Soorya:** leakage check (artist-disjoint vs. song-level split), paired bootstrap tests for RQ2 and RQ3, per-tag Benjamini–Hochberg tests.
   - **Mansoor:** TF-IDF tuning (Obj. 3 PI2) and a second sentence encoder (Obj. 1 PI3).
-  - **Harish:** complete interpretation of the preliminary audio-vs-lyrics category comparisons and review the disagreement examples (Obj. 3 PI3–PI4); then review the final fusion model and coordinate model selection.
+  - **Harish:** review the final fusion model and coordinate model selection.
 - **Nov. 21–27:** one test-set evaluation of the frozen models.
 - **Nov. 28–Dec. 4:** final ISMIR paper.
 
@@ -352,7 +349,7 @@ Because Step 3 of the protocol guarantees at least 10 positives per tag in the t
 - **scikit-learn** [16] for vectorization, multi-label wrappers, and metrics.
 - **scikit-multilearn** (or a custom implementation) for iterative stratification.
 - **sentence-transformers / Hugging Face Transformers** for embeddings.
-- **SciPy and FFmpeg** for MFCC/spectral audio features and clip decoding; **CMUdict** for phonetic rhyme features. **OpenL3** (or VGGish) remains optional stretch work.
+- **SciPy and FFmpeg** for MFCC/spectral audio features and clip decoding; **CMUdict** for phonetic rhyme features. **VGGish** supplies pretrained audio embeddings for the matched-subset fusion experiment.
 - **pandas, NumPy, matplotlib** for data handling and plots.
 - **Git/GitHub** for version control and the report, with LaTeX (ISMIR template) for the final paper.
 

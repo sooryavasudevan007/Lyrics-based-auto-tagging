@@ -48,17 +48,17 @@ def fixed_subset(splits, n=10000, seed=575):
     return pd.concat(parts, ignore_index=True).sort_values(["split", "id"]).reset_index(drop=True)
 
 
-def decode_audio(path):
+def decode_audio(path, *, sample_rate=SAMPLE_RATE):
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         raise RuntimeError("FFmpeg is required to decode Music4All MP3 clips")
     result = subprocess.run([ffmpeg, "-v", "error", "-i", str(Path(path)), "-t", "30",
-                             "-ar", str(SAMPLE_RATE), "-ac", "1", "-f", "f32le", "pipe:1"],
+                             "-ar", str(sample_rate), "-ac", "1", "-f", "f32le", "pipe:1"],
                             capture_output=True, check=False, timeout=60)
     if result.returncode:
         raise ValueError(f"Audio decode failed for {Path(path).name}: {result.stderr.decode(errors='replace')[:200]}")
     samples = np.frombuffer(result.stdout, dtype="<f4").copy()
-    if len(samples) < SAMPLE_RATE or not np.isfinite(samples).all():
+    if len(samples) < sample_rate or not np.isfinite(samples).all():
         raise ValueError(f"Invalid or shorter-than-one-second audio: {Path(path).name}")
     return samples
 

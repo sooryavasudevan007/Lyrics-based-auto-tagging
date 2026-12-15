@@ -216,6 +216,24 @@ def audio_manifest(args):
     return manifest
 
 
+def matched_lyrics_features(train, val):
+    vectorizer = make_vectorizer()
+    train_tfidf = vectorizer.fit_transform(train.texts)
+    val_tfidf = vectorizer.transform(val.texts)
+    scaler = StandardScaler()
+    train_style = scaler.fit_transform(extract_features(train.texts)[FEATURE_NAMES])
+    val_style = scaler.transform(extract_features(val.texts)[FEATURE_NAMES])
+    normalizer = Normalizer()
+    return {
+        "matched_tfidf_lr": (train_tfidf, val_tfidf),
+        "matched_style_lr": (train_style, val_style),
+        "matched_tfidf_style_lr": (
+            hstack([train_tfidf, csr_matrix(normalizer.transform(train_style))], format="csr"),
+            hstack([val_tfidf, csr_matrix(normalizer.transform(val_style))], format="csr"),
+        ),
+    }
+
+
 def audio(args):
     manifest = audio_manifest(args)
     out = args.output_dir / "audio"
@@ -282,16 +300,7 @@ def audio(args):
     rr, _ = report_model(out, "audio_mfcc_lr", val, model.predict_proba(B), cats, time.perf_counter() - t)
     rows.extend(rr)
     # Retrain lyrics on the exact same subset: no extra lyrics-only training songs.
-    vectorizer = make_vectorizer()
-    A = vectorizer.fit_transform(train.texts)
-    B = vectorizer.transform(val.texts)
-    style_scaler = StandardScaler()
-    style_train = style_scaler.fit_transform(extract_features(train.texts)[FEATURE_NAMES])
-    style_val = style_scaler.transform(extract_features(val.texts)[FEATURE_NAMES])
-    for name, aa, bb in [("matched_tfidf_lr", A, B),
-                         ("matched_style_lr", style_train, style_val),
-                         ("matched_tfidf_style_lr", hstack([A, csr_matrix(Normalizer().transform(style_train))], format="csr"),
-                          hstack([B, csr_matrix(Normalizer().transform(style_val))], format="csr"))]:
+    for name, (aa, bb) in matched_lyrics_features(train, val).items():
         t = time.perf_counter()
         model = fit_lr(aa, train.Y)
         rr, _ = report_model(out, name, val, model.predict_proba(bb), cats, time.perf_counter() - t)
