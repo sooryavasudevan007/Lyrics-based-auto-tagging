@@ -19,7 +19,7 @@ Submitted as a 4-page ISMIR-format paper: [`paper/DP1_progress_report.pdf`](pape
 | Tag categories: lexicon + documented manual review | Soorya | Done (`splits/category_overrides.csv`) |
 | Shared evaluation harness: annotation, retrieval, per-category, thresholds, bootstrap | Soorya | Done (`src/evaluate.py`, `docs/evaluation.md`); checked against scikit-learn |
 | Trivial and TF-IDF baselines | Soorya | Done (`scripts/run_baselines.py`) |
-| Sentence embeddings, classifier chains, tuning | Mansoor | Mostly done (see *Team results* below); second encoder and TF-IDF tuning in progress |
+| Sentence embeddings, classifier chains, tuning | Mansoor | Done (see *Mansoor's scripts and results*): TF-IDF tuning and a second sentence encoder (bge-small) added Dec. 3; fine-tuning (Obj. 1 PI5) not started (`scripts/`, `results/mansoor/`) | 
 | Stylistic features, error analysis, audio baseline | Harish | 15/15 PIs done |
 
 The frozen dataset has 83,633 songs by 11,838 artists and *K* = 112 tags; Section 2 gives the full statistics.
