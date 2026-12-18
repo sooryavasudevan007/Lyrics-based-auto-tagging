@@ -1,0 +1,43 @@
+{
+ "runs": [
+  {
+   "utc": "2026-12-17T16:04:51.095265+00:00",
+   "host": "Sooryas-MacBook-Pro.local",
+   "models": [
+    "tfidf_svm",
+    "tfidf_nb"
+   ],
+   "n_boot": 1000,
+   "seed": 575,
+   "n_train": 57348,
+   "n_val": 13002,
+   "n_test": 13283,
+   "fusion_weights": {
+    "tfidf_lr_c3": 0.7,
+    "minilm": 0.15,
+    "bge": 0.15
+   },
+   "emb_C": 0.1
+  },
+  {
+   "utc": "2026-12-18T04:34:00.663978+00:00",
+   "host": "Sooryas-MacBook-Pro.local",
+   "models": [
+    "popularity",
+    "random",
+    "tfidf_lr"
+   ],
+   "n_boot": 1000,
+   "seed": 575,
+   "n_train": 57348,
+   "n_val": 13002,
+   "n_test": 13283,
+   "fusion_weights": {
+    "tfidf_lr_c3": 0.7,
+    "minilm": 0.15,
+    "bge": 0.15
+   },
+   "emb_C": 0.1
+  }
+ ]
+}

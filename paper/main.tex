@@ -1,4 +1,4 @@
-% CSC 475/575 project progress report, ISMIR 2024 template
+% CSC 475/575 final project report, ISMIR 2024 template
 \documentclass{article}
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
@@ -12,18 +12,19 @@
 \renewcommand{\permission}{%
 \begin{figure}[b]{\footnotesize
 CSC 475/575 Music Retrieval Techniques, University of Victoria, Fall 2026.
-Project DP1 progress report. Code and data splits:
+Project DP1 final report. Code, frozen splits and all results:
 \url{https://github.com/sooryavasudevan007/Lyrics-based-auto-tagging}}
 \end{figure}}
 \makeatother
 
-% Placeholder for values still to be filled in (shown in red)
+% Values still to be filled in after the single test-set run (shown in red)
 \newcommand{\tbd}[1]{\textcolor{red}{[#1]}}
+\newcommand{\tv}{\textcolor{red}{.???}}
 \newcommand{\done}{\checkmark}
 \newcommand{\prog}{$\circ$}
 \newcommand{\nost}{--}
 
-\title{Lyrics-Based Music Auto-Tagging on Music4All: Progress Report}
+\title{How Much of a Song's Tags Can Its Lyrics Predict?\\Lyrics-Based Auto-Tagging on Music4All}
 
 \threeauthors
   {Soorya Vasudevan} {University of Victoria}
@@ -37,33 +38,35 @@ Project DP1 progress report. Code and data splits:
 \maketitle
 
 \begin{abstract}
-We study how much of a song's social-tag profile can be predicted from its lyrics alone, framing auto-tagging as multi-label text classification on the English subset of Music4All. This report describes the frozen dataset (83,633 songs, 11,838 artists, 112 tags), an artist-disjoint and label-stratified split protocol that avoids artist leakage, a shared evaluation harness covering both annotation and retrieval, the first baselines, and comparisons with sentence embeddings and classifier chains. TF-IDF with logistic regression ranks songs for tags far better than chance (MAP 0.122 vs.\ 0.028, mean ROC-AUC 0.76) but annotation is weak because most tags are rare. Contrary to our first hypothesis, genre tags are predicted best and mood tags worst, partly because mood tags are rare in Music4All. Sentence embeddings and classifier chains do not beat TF-IDF so far, while a TF-IDF--embedding fusion and stylistic features add small gains. We report each member's progress on their objectives and set basic, expected and advanced goals for the final report.
+We study how much of a song's social-tag profile can be predicted from its lyrics alone, framing auto-tagging as multi-label text classification over 112 tags on 83,633 English songs from Music4All. All songs of an artist are kept in one split, and we show that ignoring this inflates P@10 by 41\%. With a shared evaluation harness we compare TF-IDF baselines, sentence embeddings, classifier chains, stylistic features and late fusion, and, on a 10k-song subset with audio, lyrics against MFCC and pretrained VGGish audio features. On the held-out test split, the best lyrics model, a fusion of TF-IDF and two sentence encoders, reaches macro-F1 \tv\ and MAP \tv\ (random: MAP \tv). Lyrics predict genre tags best and mood tags worst, so our hypothesis that mood and theme are easiest from lyrics is not supported, partly because mood tags are rare. Sentence embeddings and classifier chains alone do not beat TF-IDF, but fusing them with it gives a small, significant gain. Audio beats lyrics on genre, era and instrumentation, lyrics beat audio on mood and theme, and combining the two is best overall.
 \end{abstract}
 
 %=====================================================================
 \section{Introduction}\label{sec:intro}
 
-Music auto-tagging assigns descriptive labels such as genre, mood, theme or era to songs, and supports search, recommendation and playlisting~\cite{turnbull2008semantic,lamere2008social}. Most systems learn from audio~\cite{choi2017crnn}; lyrics are cheaper to process, widely available, and carry semantic content (themes, emotions, narrative) that audio captures only indirectly. Prior lyrics work has mostly addressed single-label tasks or small fixed taxonomies~\cite{mayer2011ensembles,mayer2008rhyme,hu2010when}. We instead predict a large, open vocabulary of social tags from lyrics alone and evaluate both \emph{annotation} (tags for a song) and \emph{retrieval} (songs for a tag)~\cite{turnbull2008semantic}.
+Music auto-tagging assigns descriptive labels such as genre, mood, theme or era to songs, and supports search, recommendation and playlisting~\cite{turnbull2008semantic,lamere2008social}. Most systems learn from audio~\cite{choi2017crnn,hershey2017cnn}; lyrics are cheaper to process, widely available, and carry semantic content (themes, emotions, narrative) that audio captures only indirectly. Prior lyrics work has mostly addressed single-label tasks or small fixed taxonomies~\cite{mayer2011ensembles,mayer2008rhyme,hu2010when}. We instead predict a large, open vocabulary of social tags from lyrics and evaluate both \emph{annotation} (tags for a song) and \emph{retrieval} (songs for a tag)~\cite{turnbull2008semantic}.
 
-Our research questions are: \textbf{RQ1} how well lyrics predict tags, by tag category; \textbf{RQ2} whether sentence embeddings~\cite{reimers2019sbert} beat TF-IDF~\cite{salton1988term}; and \textbf{RQ3} whether classifier chains~\cite{read2011chains} beat independent per-tag classifiers. Hypothesis \textbf{H1} predicted that mood and theme tags would be easier to predict from lyrics than instrumentation/production tags.
+Our research questions are: \textbf{RQ1} how well lyrics predict tags, by tag category; \textbf{RQ2} whether sentence embeddings~\cite{reimers2019sbert} beat TF-IDF~\cite{salton1988term}; and \textbf{RQ3} whether classifier chains~\cite{read2011chains} beat independent per-tag classifiers. Hypothesis \textbf{H1} predicted that mood and theme tags would be easier to predict from lyrics than instrumentation/production tags. As an extension we ask how lyrics compare with, and add to, audio.
 
-So far we have (i) frozen a leakage-free dataset, (ii) built a shared evaluation harness, (iii) run trivial and TF-IDF baselines, which give a first, negative, answer to H1, (iv) compared embeddings and classifier chains with the baselines, which answers RQ2 and RQ3 negatively so far, and (v) added stylistic and audio features.
+Our contributions are: (i) a frozen, leakage-free version of Music4All for tag prediction, with an artist-disjoint, label-stratified split and a measured cost of ignoring artists; (ii) a shared evaluation harness for annotation and retrieval with artist-level bootstrap statistics; (iii) a comparison of six families of lyrics models under one protocol, scored once on a held-out test split; and (iv) a per-category comparison of lyrics with audio on matched songs. Code, splits and all results are public (link in the footnote).
 
 %=====================================================================
 \section{Related Work}\label{sec:related}
 
-\textbf{Auto-tagging.} Turnbull et al.~\cite{turnbull2008semantic} framed auto-tagging as semantic annotation and retrieval and introduced the dual evaluation we use. Lamere~\cite{lamere2008social} characterized social tags as rich but noisy, sparse and popularity-biased, which matches what we observe in Music4All. Audio-based deep models such as convolutional-recurrent networks~\cite{choi2017crnn} now dominate tagging; genre classification itself began with audio features~\cite{tzanetakis2002genre}.
+\textbf{Auto-tagging.} Turnbull et al.~\cite{turnbull2008semantic} framed auto-tagging as semantic annotation and retrieval and introduced the dual evaluation we use. Lamere~\cite{lamere2008social} characterized social tags as rich but noisy, sparse and popularity-biased, which matches what we observe in Music4All~\cite{santana2020music4all}. Genre classification began with hand-crafted audio features such as MFCCs~\cite{tzanetakis2002genre}, the basis of our first audio baseline. Deep models now dominate audio tagging: convolutional-recurrent networks~\cite{choi2017crnn}, and CNNs trained on millions of YouTube videos whose embeddings (VGGish) transfer well to other audio tasks~\cite{hershey2017cnn}.
 
-\textbf{Lyrics for genre and mood.} Rhyme and style features of lyrics carry genre information~\cite{mayer2008rhyme}, and combining lyrics with audio beats either alone~\cite{mayer2011ensembles}. Lyrics improve mood classification when combined with audio~\cite{laurier2008multimodal,hu2009lyric} and can outperform audio for some mood categories~\cite{hu2010when}. Fell and Sporleder classified lyrics by genre, quality and period~\cite{fell2014lyrics}; deep models have since been applied to mood from audio and lyrics~\cite{delbouys2018mood} and to lyrics emotion recognition with transformers~\cite{agrawal2021transformer}. Watanabe and Goto's survey~\cite{watanabe2020lyrics} frames lyrics analysis around structure, mood and topics; open-vocabulary social-tag prediction from lyrics is the gap we target.
+\textbf{Lyrics for genre and mood.} Rhyme and style features of lyrics carry genre information~\cite{mayer2008rhyme}, and combining lyrics with audio beats either alone~\cite{mayer2011ensembles}. Fell and Sporleder classified lyrics by genre, quality and period~\cite{fell2014lyrics}. For mood, lyrics help when combined with audio~\cite{laurier2008multimodal,hu2009lyric} and can outperform audio for some mood categories~\cite{hu2010when}; deep networks have since modeled mood from both~\cite{delbouys2018mood}. Watanabe and Goto's survey~\cite{watanabe2020lyrics} frames lyrics analysis around structure, mood and topics. Open-vocabulary social-tag prediction from lyrics, under an artist-disjoint protocol, is the gap we target.
 
-\textbf{Multi-label learning.} Binary relevance trains one classifier per label~\cite{tsoumakas2007overview}; classifier chains~\cite{read2011chains} model label dependencies cheaply. Iterative stratification~\cite{sechidis2011stratification} keeps rare labels represented in every split. We use scikit-learn~\cite{pedregosa2011sklearn} throughout.
+\textbf{Text representations.} TF-IDF weighting~\cite{salton1988term} remains a strong baseline for document classification. Static word vectors such as GloVe~\cite{pennington2014glove} and sentence encoders trained for semantic similarity~\cite{reimers2019sbert} represent meaning beyond exact words.
+
+\textbf{Multi-label learning and evaluation.} Binary relevance trains one classifier per label; classifier chains~\cite{read2011chains} pass earlier predictions to later classifiers to model label dependencies. Iterative stratification~\cite{sechidis2011stratification} keeps rare labels represented in every split. When many tags are tested at once we control the false discovery rate with the Benjamini--Hochberg procedure~\cite{benjamini1995fdr}.
 
 %=====================================================================
 \section{Dataset and Protocol}\label{sec:data}
 
-We use the English subset of Music4All~\cite{santana2020music4all} (84,103 songs with lyrics, Last.fm-style tags, genres and metadata, but no audio). The pipeline is fully scripted and its outputs (splits, vocabulary, category map) are version-controlled.
+We use the English subset of Music4All~\cite{santana2020music4all} (84,103 songs with lyrics, Last.fm-style tags, genres and metadata). The pipeline is fully scripted and its outputs (splits, vocabulary, category map) are version-controlled.
 
-\textbf{Leakage-free protocol.} Decisions are made in a fixed order and the test split is scored only once, at the end. (1) Label-independent filtering keeps songs with at least 50 lyric tokens and normalizes tags (lowercasing; 256 spelling merges such as \emph{hip-hop}/\emph{hiphop}; one documented synonym merge, \emph{melancholic}$\to$\emph{melancholy}). (2) Songs are split 70/15/15 so that \emph{no artist appears in two splits}, which stops models from scoring well by memorizing an artist's vocabulary. Each artist is one row for iterative stratification~\cite{sechidis2011stratification}, with label counts summed over its songs, on the 200 most frequent tags. (3) The vocabulary is the 100 most frequent \emph{training} tags; because genre dominates, we then add the next most frequent mood/emotion and theme tags with at least 100 training songs, aiming for 15 per category. Tags with fewer than 10 validation or test positives are dropped (none were). (4) A keyword lexicon assigns each tag a category, and manual corrections are recorded with reasons (e.g., \emph{death metal}$\to$genre; \emph{fip}, a radio station, $\to$other).
+\textbf{Leakage-free protocol.} Decisions are made in a fixed order and the test split is scored only once, after all models were frozen on validation. (1) Label-independent filtering keeps songs with at least 50 lyric tokens and normalizes tags (lowercasing; 256 spelling merges such as \emph{hip-hop}/\emph{hiphop}; one synonym merge, \emph{melancholic}$\to$\emph{melancholy}). (2) Songs are split 70/15/15 so that \emph{no artist appears in two splits}, which stops models from scoring well by memorizing an artist's vocabulary. Each artist is one row for iterative stratification~\cite{sechidis2011stratification}, with label counts summed over its songs, on the 200 most frequent tags. (3) The vocabulary is the 100 most frequent \emph{training} tags; because genre dominates, we add the next most frequent mood/emotion and theme tags with at least 100 training songs, aiming for 15 per category. Tags with fewer than 10 validation or test positives are dropped (none were). (4) A keyword lexicon assigns each tag a category, with manual corrections recorded with reasons (e.g., \emph{death metal}$\to$genre; \emph{fip}, a radio station, $\to$other).
 
 \begin{table}[t]
 \centering\small
@@ -76,91 +79,172 @@ Genre / mood / theme / era & 71 / 13 / 4 / 10 \\
 Instrumentation-production / other & 7 / 7 \\
 Median tags per song; lyric length & 3; 224 words \\
 Max / median prevalence gap vs.\ train & 0.018 / 0.002 \\
+Audio subset train / val / test & 6,857 / 1,555 / 1,588 \\
 \bottomrule
 \end{tabular}
 \caption{Frozen dataset. The prevalence gap is the per-tag difference in positive rate between the training split and the validation/test splits.}
 \label{tab:data}
 \end{table}
 
-\tabref{tab:data} summarizes the result. The top-up raised mood/emotion from 3 to 13 tags but theme only from 1 to 4, because Music4All has no further frequent theme tags; for H1 we therefore analyze mood and theme as one 17-tag group.
+\tabref{tab:data} summarizes the result. The top-up raised mood/emotion from 3 to 13 tags but theme only from 1 to 4, because Music4All has no further frequent theme tags; for H1 we therefore analyze mood and theme as one 17-tag group. Music4All-EN ships without audio, so 30-second clips were obtained for a fixed 10,000-song subset drawn from the frozen splits, which keeps the audio experiments artist-disjoint as well.
 
 %=====================================================================
-\section{Methods and Evaluation}\label{sec:method}
+\section{Methods}\label{sec:method}
 
-Baselines use TF-IDF over unigrams and bigrams (186,777 features, sublinear term frequency) with one-vs-rest logistic regression (LR), linear SVM and multinomial naive Bayes (NB); SVM and NB scores are sigmoid-calibrated with 5-fold cross-validation grouped by artist. Trivial baselines are \emph{popularity} (predict the 3 most frequent training tags for every song) and \emph{random} scores.
+\subsection{Features}
 
-Every model outputs a score matrix $S$ (songs $\times$ tags), which a shared harness turns into all metrics, verified against scikit-learn. For retrieval, songs are ranked by $S_{\cdot t}$ for each tag $t$ (ties broken by song ID). With $R_t$ positives and $\mathrm{rel}(i)=1$ if the song at rank $i$ has tag $t$, average precision is
+\textbf{TF-IDF.} Lyrics are tokenized into unigrams and bigrams (min.\ document frequency 5, max.\ 0.5, at most 200k features). The weight of term $j$ in song $d$ is
+\begin{equation}
+w_{dj}=\bigl(1+\log \mathrm{tf}_{dj}\bigr)\left(\log\frac{1+N}{1+\mathrm{df}_j}+1\right),
+\label{eq:tfidf}
+\end{equation}
+with $N$ training songs and $\mathrm{df}_j$ the number containing $j$; each song vector is L2-normalized. The vocabulary and IDF are fitted on training songs only.
+
+\textbf{Sentence embeddings.} Each lyric is encoded by all-MiniLM-L6-v2~\cite{reimers2019sbert} or bge-small-en-v1.5 (both 384-d, run as ONNX on CPU). Because the encoders read at most 256 tokens, we compare the first window (truncation) with mean or max pooling over up to three windows, and static GloVe-100 averages~\cite{pennington2014glove}.
+
+\textbf{Stylistic features.} Fifteen features describe length (words, lines), repetition (repeated-line ratio, chorus repetition) and phonetic end-rhyme rate from the CMU pronouncing dictionary, following~\cite{mayer2008rhyme}.
+
+\textbf{Audio.} For the 10k subset we extract 53 MFCC and spectral statistics per clip~\cite{tzanetakis2002genre}, and 128-d VGGish embeddings~\cite{hershey2017cnn} averaged over six one-second excerpts.
+
+\subsection{Classifiers}
+
+Binary relevance trains one classifier per tag $t$. Logistic regression (LR) gives
+\begin{equation}
+s_{dt}=\sigma\!\left(\mathbf{w}_t^{\top}\mathbf{x}_d+b_t\right),\quad
+\min_{\mathbf{w}_t,b_t}\ \tfrac12\|\mathbf{w}_t\|^2 + C\sum_{d}\ell(y_{dt},s_{dt}),
+\label{eq:lr}
+\end{equation}
+with $\sigma$ the logistic function and $\ell$ the log loss. We also use a linear SVM and multinomial naive Bayes (NB), whose outputs are mapped to probabilities by sigmoid calibration with 5-fold cross-validation grouped by artist. A \emph{classifier chain}~\cite{read2011chains} orders the tags and feeds the predictions $\hat y_{d1},\dots,\hat y_{d,t-1}$ to the classifier for tag $t$ as extra features; we try frequency order, three random orders and their average. \emph{Late fusion} averages the scores of $M$ models,
+\begin{equation}
+s_{dt}^{\mathrm{fus}}=\sum_{m=1}^{M}\alpha_m\, s_{dt}^{(m)},\qquad \sum_m\alpha_m=1,
+\label{eq:fusion}
+\end{equation}
+with weights chosen on validation. Reference baselines are \emph{popularity} (the 3 most frequent training tags for every song) and \emph{random} scores.
+
+\subsection{Evaluation}
+
+Every model outputs a score matrix $S$ (songs $\times$ tags), which one shared harness, checked against scikit-learn, turns into all metrics. For retrieval, songs are ranked by $S_{\cdot t}$ (ties broken by song ID). With $R_t$ positives and $\mathrm{rel}(i)=1$ if the song at rank $i$ has tag $t$,
 \begin{equation}
 \mathrm{AP}(t)=\frac{1}{R_t}\sum_{i=1}^{N} P(i)\,\mathrm{rel}(i),
 \label{eq:ap}
 \end{equation}
-where $P(i)$ is precision in the top $i$; MAP averages AP over the $K$ tags. We also report P@10 and per-tag ROC-AUC. For annotation, $S$ is thresholded and we report macro-F1 (primary, weighting rare tags equally), micro-F1 and Hamming loss. Per-tag thresholds maximizing validation F1 (one shared threshold for tags with fewer than 20 validation positives) are compared with a fixed 0.5. Confidence intervals come from bootstrap resampling of \emph{artists}, matching the artist-disjoint design. All numbers below are on the validation split.
+where $P(i)$ is precision in the top $i$; MAP averages AP over the $K$ tags. We also report P@10 and per-tag ROC-AUC. For annotation, tag $t$ is predicted when $s_{dt}\ge\theta_t$, and the primary metric is
+\begin{equation}
+\text{macro-F1}=\frac{1}{K}\sum_{t=1}^{K}\frac{2\,\mathrm{TP}_t}{2\,\mathrm{TP}_t+\mathrm{FP}_t+\mathrm{FN}_t},
+\label{eq:f1}
+\end{equation}
+which weights rare tags equally; we also report micro-F1 and Hamming loss. Each $\theta_t$ maximizes F1 on validation (one shared threshold for tags with fewer than 20 validation positives) and is then applied unchanged to test. 95\% confidence intervals resample \emph{artists} with replacement (1,000 draws), matching the split design; model differences use a paired artist bootstrap on the same songs, and per-tag AP differences are corrected with Benjamini--Hochberg~\cite{benjamini1995fdr}.
 
 %=====================================================================
-\section{Preliminary Results}\label{sec:results}
+\section{Results}\label{sec:results}
+
+Model selection (features, $C$, pooling, fusion weights, thresholds) used validation only. Each frozen model was then refitted on the training split and scored once on test.
 
 \begin{table}[t]
 \centering\small
-\setlength{\tabcolsep}{3.5pt}
-\begin{tabular}{@{}lccccc@{}}
+\setlength{\tabcolsep}{1.8pt}
+\begin{tabular}{@{}lcccccc@{}}
 \toprule
-Model & Ma-F1 & Mi-F1 & MAP & P@10 & AUC \\
+ & \multicolumn{4}{c}{Test} & \multicolumn{2}{c}{Val} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-7}
+Model & Ma-F1 & MAP & P@10 & AUC & Ma-F1 & MAP \\
 \midrule
-Random & .028 & .079 & .028 & .029 & .504 \\
-Popularity & .009 & .202 & .028 & .029 & .500 \\
-NB & .088 & .066 & .078 & .138 & .599 \\
-SVM & .161 & .186 & .113 & .262 & .716 \\
-LR & \textbf{.165} & \textbf{.207} & \textbf{.122} & \textbf{.274} & \textbf{.759} \\
+Random & \tv & \tv & \tv & \tv & .028 & .028 \\
+Popularity & \tv & \tv & \tv & \tv & .009 & .028 \\
+TF-IDF + NB & \tv & \tv & \tv & \tv & .088 & .078 \\
+TF-IDF + SVM & \tv & \tv & \tv & \tv & .161 & .113 \\
+TF-IDF + LR, $C{=}1$ & \tv & \tv & \tv & \tv & .165 & .122 \\
+TF-IDF + LR, $C{=}3$ & \tv & \tv & \tv & \tv & .175 & .124 \\
+MiniLM + LR & \tv & \tv & \tv & \tv & .154 & .103 \\
+bge-small + LR & \tv & \tv & \tv & \tv & .155 & .102 \\
+Chain ens.\ (val only) & -- & -- & -- & -- & .164 & .114 \\
+Fusion (.7/.15/.15) & \tv & \tv & \tv & \tv & \textbf{.186} & \textbf{.133} \\
 \bottomrule
 \end{tabular}
-\caption{Validation results. F1 uses per-tag thresholds tuned on validation (optimistic); at a fixed 0.5 threshold LR macro-F1 is only .019. Fit times: LR 24\,s, SVM 85\,s, NB 14\,s. Artist-bootstrap 95\% CIs for LR (500 resamples): macro-F1 [.156, .169], MAP [.117, .131].}
-\label{tab:baselines}
+\caption{Lyrics models on the full test split (13,283 songs) with validation results for reference. Thresholds are tuned on validation. Fusion combines TF-IDF LR ($C{=}3$), MiniLM and bge-small. 95\% artist-bootstrap CI for the fusion: macro-F1 \tbd{lo, hi}, MAP \tbd{lo, hi}.}
+\label{tab:main}
 \end{table}
 
-\textbf{Lyrics carry tag information.} LR is the best baseline on every metric (\tabref{tab:baselines}): MAP is 4.4$\times$ the random baseline and P@10 rises from .03 to .27. The fixed 0.5 threshold is unusable because the average tag is on about 3\% of songs, so per-tag thresholds are essential. Micro-F1 is misleading: predicting \emph{rock, pop, indie} for every song nearly matches LR on micro-F1 (.202 vs.\ .207) while scoring .009 macro-F1, which supports macro-F1 as our primary metric.
+\textbf{RQ1: lyrics carry tag information.} On test, the best lyrics model reaches MAP \tv, \tbd{x}$\times$ the random baseline, and P@10 \tv\ (\tabref{tab:main}); validation and test agree within \tbd{.0xx}, so the validation choices did not overfit. The fixed 0.5 threshold is unusable (LR validation macro-F1 .019) because the average tag is on about 3\% of songs, so per-tag thresholds are essential. Micro-F1 is misleading: predicting \emph{rock, pop, indie} for every song nearly matches LR on validation micro-F1 (.202 vs.\ .207) while scoring .009 macro-F1, which is why macro-F1 is our primary metric. Among the baselines, LR beats the calibrated SVM in MAP (+.009 [+.007, +.012], $p<.001$; test: \tbd{diff, CI}); 38 of 112 tags favor LR after Benjamini--Hochberg correction and none favor the SVM.
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\textwidth]{figs/per_tag_auc.png}
-\caption{Per-tag ROC-AUC of TF-IDF + LR on validation, sorted and colored by tag category.}
+\caption{Per-tag ROC-AUC on validation of TF-IDF + one-vs-rest logistic regression ($C{=}1$), sorted and colored by tag category.}
 \label{fig:pertag}
 \end{figure*}
 
 \begin{table}[t]
 \centering\small
-\begin{tabular}{@{}lcccc@{}}
+\begin{tabular}{@{}lccccc@{}}
 \toprule
-Category & Tags & Ma-F1 & MAP & AUC \\
+Category & Tags & Ma-F1 & MAP & AUC & Test AUC \\
 \midrule
-Genre & 71 & .217 & .162 & .790 \\
-Theme & 4 & .060 & .103 & .806 \\
-Instrumentation/prod. & 7 & .121 & .076 & .731 \\
-Era & 10 & .113 & .072 & .693 \\
-Mood/emotion & 13 & .022 & .021 & .703 \\
-\textbf{Mood + theme (H1)} & 17 & .031 & .041 & .727 \\
+Genre & 71 & .217 & .162 & .790 & \tv \\
+Theme & 4 & .060 & .103 & .806 & \tv \\
+Instr./production & 7 & .121 & .076 & .731 & \tv \\
+Era & 10 & .113 & .072 & .693 & \tv \\
+Mood/emotion & 13 & .022 & .021 & .703 & \tv \\
+\textbf{Mood + theme (H1)} & 17 & .031 & .041 & .727 & \tv \\
 \bottomrule
 \end{tabular}
-\caption{TF-IDF + LR by tag category (validation).}
+\caption{TF-IDF + LR ($C{=}1$) by tag category, validation, with test AUC.}
 \label{tab:categories}
 \end{table}
 
-\textbf{H1 is not supported so far.} On the planned metrics the mood + theme group scores below instrumentation/production (macro-F1 .031 vs.\ .121; MAP .041 vs.\ .076), and level on AUC (.727 vs.\ .731; \tabref{tab:categories}). Genre is predicted best: by AUC the top tags are \emph{death metal}, \emph{rap} and \emph{trap} (.96--.97), followed by other metal sub-genres and \emph{hip hop}, all genres with distinctive vocabulary (\figref{fig:pertag}). At the bottom are recent-year tags (\emph{10s}, \emph{2015}, \emph{2019}; AUC .52--.56), nationality tags (\emph{canadian}, \emph{swedish}) and mood tags (\emph{chill}, \emph{chillout}, \emph{mellow}). Part of the gap is prevalence: mood tags have 24--114 validation positives against 2,455 for \emph{pop}, and MAP and F1 fall with prevalence even when ranking quality does not, whereas AUC does not. We therefore add per-category AUC as a \emph{secondary} comparison, noting that this was decided after seeing the baseline.
-
-\textbf{Informative terms.} The top LR terms are topical for well-predicted tags (\emph{blood, death, flesh} for \emph{death metal}; \emph{god, lord, jesus} for \emph{christian}, AUC .89), but diffuse for \emph{sad} (\emph{never, anymore, sorry}), consistent with mood being expressed indirectly.
-
-\textbf{Data size.} Learning curves (\figref{fig:lc}) are still rising at full size: macro AUC grows from .690 with 10\% of the training artists (6.4k songs) to .759 with all 57k, and fit time grows roughly linearly (3\,s to 41\,s). Mood + theme gains more (.640 to .727) than genre (.724 to .790), so part of the mood gap may be a lack of training examples rather than of lyrical signal.
+\textbf{H1 is not supported.} The mood + theme group scores below instrumentation/production on the planned metrics (validation macro-F1 .031 vs.\ .121; MAP .041 vs.\ .076) and level on AUC (.727 vs.\ .731; \tabref{tab:categories}). Genre is predicted best: the top tags by AUC are \emph{death metal}, \emph{rap} and \emph{trap} (.96--.97), then other metal sub-genres and \emph{hip hop}, all with distinctive vocabulary (\figref{fig:pertag}). The top LR terms are topical for these tags (\emph{blood, death, flesh} for \emph{death metal}; \emph{god, lord, jesus} for \emph{christian}) but diffuse for \emph{sad} (\emph{never, anymore, sorry}), consistent with mood being expressed indirectly. At the bottom are recent-year tags (\emph{10s}, \emph{2019}; AUC .52--.56), nationality tags and mood tags (\emph{chill}, \emph{mellow}). Part of the gap is prevalence: mood tags have 24--114 validation positives against 2,455 for \emph{pop}, and MAP and F1 fall with prevalence while AUC does not.
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=0.7\columnwidth]{figs/learning_curve.png}
-\caption{Validation macro AUC of TF-IDF + LR vs.\ training size (10--100\% of training artists).}
+\includegraphics[width=0.75\columnwidth]{figs/learning_curve.png}
+\caption{Validation macro AUC of TF-IDF + one-vs-rest logistic regression ($C{=}1$) against training size (10--100\% of training artists).}
 \label{fig:lc}
 \end{figure}
 
-\textbf{Lessons learned.} For weak models such as Naive Bayes (AUC .60), per-tag F1 tuning labels most songs positive (Hamming loss .45), so tuned F1 is unreliable. Music4All-EN has no audio, so clips for a 10k-song subset were obtained separately.
+\textbf{Data size.} Learning curves (\figref{fig:lc}) still rise at full size: macro AUC grows from .690 with 10\% of the training artists to .759 with all 57k songs. Mood + theme gains more (.640 to .727) than genre (.724 to .790), so part of the mood gap may be a lack of training examples rather than of lyrical signal.
+
+\textbf{Artist leakage.} Re-splitting the same songs at song level, so that 3,972 validation artists also appear in training, raises LR macro-F1 by .024, MAP by .022 and P@10 by .113 (.274 to .387, +41\%). Random song splits would therefore overstate lyrics-based tagging considerably.
+
+\textbf{RQ2: embeddings vs.\ TF-IDF.} Both sentence encoders are worse than tuned TF-IDF (validation macro-F1 .154--.155 vs.\ .175; MiniLM minus TF-IDF $-$.021 [$-$.026, $-$.016]; test: \tbd{diff, CI}), and are indistinguishable from each other ($+$.001 [$-$.004, +.005]). Pooling over windows does not help (mean .152, max .151) and GloVe averages are worse (.121). Embeddings are much cheaper to classify (LR fits in about 20\,s vs.\ 6\,min) but encoding took 2.3\,h (MiniLM, three windows) on two CPU threads. Fusing TF-IDF with both encoders is our best lyrics model ($+$.010 [+.007, +.014] macro-F1 and +.008 [+.006, +.010] MAP over TF-IDF on validation; test: \tbd{diff, CI}), so embeddings add complementary information even though they lose alone.
+
+\textbf{RQ3: chains vs.\ binary relevance.} The strongest co-occurrence is \emph{hip hop}--\emph{rap} (cosine .78), but chains do not help: single chains score .156--.160 and an ensemble of three .164 against .175 for binary relevance ($-$.011 [$-$.015, $-$.009]; MAP $-$.010), losing in every tag-frequency band, and they take three times longer to fit.
+
+\textbf{Stylistic features and errors.} Stylistic features alone are weak (macro-F1 .106, AUC .681) but adding them to TF-IDF raises validation macro-F1 from .165 to .173 at $C{=}1$, mostly for theme (+.047) and mood (+.014). Errors concentrate on short lyrics: lyric length correlates with per-song F1 (Spearman $\rho$ = .215, artist-bootstrap CI [.176, .255]). A review of 36 category-balanced errors found four recurring patterns: genres that share vocabulary (the most frequent confusion is \emph{pop} missed while \emph{rock} is predicted), attributes that lyrics cannot show (instrumentation, nationality), era tags without any cue in the text, and mood or theme tags that are plausible but missing from the ground truth. The most frequent extra tag is \emph{canadian}: as a rare tag it gets the shared low threshold (0.01) and is predicted for 8,143 validation songs.
+
+\begin{table}[t]
+\centering\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}llcccc@{}}
+\toprule
+ & & \multicolumn{2}{c}{Val} & \multicolumn{2}{c}{Test} \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}
+Input & Classifier & Ma-F1 & MAP & Ma-F1 & MAP \\
+\midrule
+Lyrics (TF-IDF+style) & LR & .127 & .098 & \tv & \tv \\
+Audio (MFCC) & LR & .149 & .103 & \tv & \tv \\
+Audio (VGGish) & LR & .210 & .164 & \tv & \tv \\
+Lyrics + VGGish (.7/.3) & LR & \textbf{.218} & \textbf{.173} & \tv & \tv \\
+\midrule
+Lyrics (TF-IDF+style) & \tbd{SVM} & \tv & \tv & \tv & \tv \\
+Audio (VGGish) & \tbd{SVM} & \tv & \tv & \tv & \tv \\
+Lyrics + VGGish & \tbd{SVM} & \tv & \tv & \tv & \tv \\
+\bottomrule
+\end{tabular}
+\caption{Lyrics vs.\ audio on the same songs of the 10k subset, for two classifiers. Fusion weights and thresholds are chosen on validation.}
+\label{tab:audio}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figs/audio_by_category.pdf}
+\caption{Mean per-tag ROC-AUC by category on the validation songs of the audio subset (1,555 songs, logistic regression). Number of tags in brackets.}
+\label{fig:audio}
+\end{figure}
+
+\textbf{Lyrics vs.\ audio.} On matched songs, audio beats lyrics overall (\tabref{tab:audio}): MFCC features already score higher in macro-F1 (.149 vs.\ .127) and VGGish embeddings much higher (.210), and fusing VGGish with lyrics is best (.218, MAP .173). The comparison by category (\figref{fig:audio}) gives a clearer picture than the overall numbers: audio wins on genre, era and instrumentation, but lyrics win on mood (AUC .636 vs.\ .608 for MFCC) and especially theme (.831 vs.\ .673), and adding audio raises lyrics AUC for every category except theme. This is the expected division of labor: lyrics say \emph{what a song is about}, audio \emph{how it sounds}. \tbd{Harish: one sentence on whether the SVM rows agree with LR.}
 
 %=====================================================================
-\section{Individual Status Reports}\label{sec:status}
+\section{Individual Reports}\label{sec:individual}
 
 \begin{table}[t]
 \centering\small
@@ -172,55 +256,53 @@ Member & Objective & PI1 & PI2 & PI3 & PI4 & PI5 \\
 \midrule
 Soorya & 1 Dataset & \done & \done & \done & \done & \done \\
        & 2 Baselines + harness & \done & \done & \done & \done & \done \\
-       & 3 Per-tag analysis & \done & \done & \done & \done & \prog \\
+       & 3 Analysis + tests & \done & \done & \done & \done & \done \\
 \midrule
-Mansoor & 1 Embeddings & \done & \done & \prog & \done & \nost \\
+Mansoor & 1 Embeddings & \done & \done & \done & \done & \nost \\
         & 2 Classifier chains & \done & \done & \done & \done & \done \\
-        & 3 Tuning & \done & \prog & \done & \done & \done \\
+        & 3 Tuning + fusion & \done & \done & \done & \done & \done \\
 \midrule
 Harish & 1 Stylistic features & \done & \done & \done & \done & \done \\
        & 2 Error analysis & \done & \done & \done & \done & \done \\
-       & 3 Audio baseline & \done & \done & \prog & \prog & \nost \\
+       & 3 Audio comparison & \done & \done & \done & \done & \done \\
 \bottomrule
 \end{tabular}
-\caption{Performance indicators (B = basic, E = expected, A = advanced): \done\ done, \prog\ in progress, \nost\ not started. Full PI definitions are in the repository README.}
+\caption{Performance indicators (B = basic, E = expected, A = advanced): \done\ achieved, \nost\ not achieved. Full PI definitions are in the repository README.}
 \label{tab:pis}
 \end{table}
 
-\textbf{Soorya Vasudevan} (data, baselines, evaluation). All basic and expected PIs are complete (\tabref{tab:pis}). \emph{Objective 1:} the dataset, filtering statistics, tag normalization, artist-disjoint splits (plus a song-level split for the leakage check) and the documented category mapping are in the repository (\secref{sec:data}). \emph{Objective 2:} TF-IDF and trivial baselines, three timed classifiers and the shared harness used by all members are done (\secref{sec:results}). \emph{Objective 3:} sorted per-tag results, informative terms, the category comparison and learning curves are done; for PI5, bootstrap CIs are computed and per-tag Benjamini--Hochberg tests remain. \emph{Next:} the leakage check and paired bootstrap tests for RQ2 and RQ3.
+\subsection{Soorya Vasudevan: data, baselines, evaluation}
 
-\begin{table}[t]
-\centering\small
-\setlength{\tabcolsep}{3.5pt}
-\begin{tabular}{@{}lcccc@{}}
-\toprule
-Model & Ma-F1 & MAP & P@10 & AUC \\
-\midrule
-TF-IDF LR ($C{=}3$) & .175 & .124 & .274 & .756 \\
-Chain ensemble (3) & .164 & .114 & .268 & .737 \\
-MiniLM, first window & .154 & .103 & .247 & .732 \\
-GloVe-100 mean & .121 & .071 & .084 & .699 \\
-Late fusion (.7/.3) & \textbf{.180} & \textbf{.129} & \textbf{.287} & \textbf{.767} \\
-\bottomrule
-\end{tabular}
-\caption{Mansoor's models (validation; thresholds and fusion weights tuned on validation, so optimistic).}
-\label{tab:mansoor}
-\end{table}
+\textbf{PIs achieved.} All 15 of my PIs are achieved (\tabref{tab:pis}). \emph{Objective 1 (dataset):} the filtered dataset, tag normalization, artist-disjoint stratified splits, vocabulary with category top-up and the reviewed category map (\secref{sec:data}). \emph{Objective 2 (baselines and harness):} the trivial and TF-IDF baselines (\tabref{tab:main}) and the shared harness with thresholds, bootstrap CIs and paired tests that all three of us used, so every number in this paper is computed the same way. \emph{Objective 3 (analysis):} per-tag and per-category results, informative terms, learning curves, the leakage check, the per-tag LR-vs-SVM tests with Benjamini--Hochberg correction (advanced) and the final test-set run (\texttt{scripts/run\_test.py}).
 
-\textbf{Mansoor Ali} (embeddings, classifier chains, tuning). All results use the frozen splits and shared harness, on validation (\tabref{tab:mansoor}). \emph{Objective 1:} all 83,633 lyrics are encoded with all-MiniLM-L6-v2~\cite{reimers2019sbert} (ONNX export of the same weights) in 256-token windows, at most three per song (134k windows, 2.3\,h on two CPU threads). One-vs-rest LR on the embeddings is worse than TF-IDF (macro-F1 .154 vs.\ .175; MAP .103 vs.\ .124; paired artist-bootstrap difference in macro-F1 $-$.021, 95\% CI [$-$.026, $-$.016]), so for RQ2 embeddings do not beat TF-IDF so far. Mean or max pooling over windows does not help (.152, .151), and static GloVe vectors~\cite{pennington2014glove} are worse (.121). PI3 is in progress because we have only one sentence encoder so far; fine-tuning (PI5) has not started. \emph{Objective 2:} the strongest co-occurrence is \emph{hip hop}--\emph{rap} (cosine .78). Classifier chains with an LR base do not beat binary relevance: one chain scores .156 (frequency order) to .160 (random orders), and an ensemble of three random chains .164 against .175 for binary relevance (difference $-$.011 [$-$.015, $-$.009], MAP $-$.010), losing in every tag-frequency band, so for RQ3 chains do not help so far. \emph{Objective 3:} a grid over the LR regularization strength picks $C{=}3$ (macro-F1 .175 vs.\ .165 at $C{=}1$). Per-tag thresholds lift macro-F1 at $C{=}3$ from .030 (fixed 0.5) to .175. A late fusion of the TF-IDF and embedding scores (weights .7/.3, chosen on validation) is our best model, with a small gain over TF-IDF (macro-F1 +.004 [+.001, +.009]; MAP +.004 [+.002, +.007]). \emph{Next:} tune the TF-IDF settings (PI2), add a second sentence encoder (PI3), and score the frozen models once on the test split.
+\textbf{What I learned.} The evaluation protocol mattered as much as the models. Splitting by song would have made our results look 41\% better on P@10, and the choice of metric decided the story: micro-F1 made a model that predicts \emph{rock, pop, indie} for everyone look as good as LR. I also learned to plan for imbalance: with most tags on a few percent of songs, the 0.5 threshold gives almost no predictions, and per-tag thresholds lift macro-F1 from .019 to .165. Verifying the harness against scikit-learn, and testing the pipeline on synthetic data first, caught errors before they reached the real results.
 
-\textbf{Harish Pugazhenthi Sasikala} (stylistic features, error analysis, audio baseline). \emph{Objective 1:} I extracted 15 text-statistic, repetition and phonetic-rhyme features for 83,633 songs. TF-IDF+style reached validation macro-F1/MAP .173/.124, versus .165/.122 for the $C{=}1$ TF-IDF baseline. Feature-importance analysis is complete; next is final tuning. \emph{Objective 2:} I reviewed 36 category-balanced error cases and generated tag-pair and word-contribution analyses. Genre overlap, non-lyrical attributes and missing tags recur; the Spearman correlation between lyric length and per-song F1 is .215. Next is reviewing Mansoor's fusion model. \emph{Objective 3:} I verified all 10,000 clips and extracted 53 MFCC/spectral features. On the same 6,857 training and 1,555 validation songs, audio LR reached macro-F1/MAP .149/.103 versus .127/.098 for matched TF-IDF+style. Pretrained audio/fusion remain stretch; test scoring is pending.
+\textbf{What did not work.} H1 was wrong: I expected mood to be easiest from lyrics, but genre is easiest and mood hardest. The category top-up could not reach 15 theme tags because Music4All has too few frequent ones, so H1 had to merge mood and theme. Tuning thresholds for weak models such as NB (AUC .60) labeled most songs positive (Hamming loss .45), so tuned F1 is unreliable for weak models. Finally, running the pipeline on synthetic data once overwrote the real splits on my machine; I restored them from a backup and since keep test outputs in a separate copy.
+
+\subsection{Mansoor Ali: embeddings, classifier chains, tuning}
+
+\textbf{PIs achieved.} \emph{Objective 1:} I encoded all 83,633 lyrics with MiniLM (three 256-token windows each) and bge-small, compared truncation with mean and max pooling, measured time and memory, and compared both with TF-IDF using paired tests (RQ2). Fine-tuning a transformer (PI5) was not achieved on CPU in the time available. \emph{Objective 2:} I measured tag co-occurrence and compared frequency-ordered, random and ensembled classifier chains with binary relevance (RQ3), by tag-frequency band. \emph{Objective 3:} I tuned the LR regularization ($C{=}3$) and the TF-IDF settings, and built the three-way late fusion, our best lyrics model.
+
+\textbf{What I learned.} \tbd{Mansoor: 3--4 sentences in your own words.}
+
+\textbf{What did not work.} Sentence embeddings lost to TF-IDF, pooling over windows did not help long lyrics, GloVe averages were worse still, and classifier chains lost to binary relevance in every frequency band while fitting three times slower. \tbd{Mansoor: add your own reflection on why.}
+
+\subsection{Harish Pugazhenthi Sasikala: style, errors, audio}
+
+\textbf{PIs achieved.} \emph{Objective 1:} I extracted 15 text-statistic, repetition and phonetic-rhyme features for all songs, trained a stylistic-only model, compared TF-IDF with and without them by category, and analyzed feature importance. \emph{Objective 2:} I sampled category-balanced errors, found the most frequent missed and extra tag pairs, reviewed 36 songs by hand, related lyric length and repetition to per-song quality, and listed the words behind selected tags. \emph{Objective 3:} I verified 10,000 audio clips, extracted MFCC/spectral features, compared audio with lyrics on the same songs by category, analyzed songs where the modalities disagree, and added pretrained VGGish embeddings with audio--lyrics fusion (advanced), \tbd{now with a second classifier}.
+
+\textbf{What I learned.} \tbd{Harish: 3--4 sentences in your own words.}
+
+\textbf{What did not work.} \tbd{Harish: e.g.\ stylistic features alone, the shared threshold for rare tags such as \emph{canadian}, anything you tried that failed.}
 
 %=====================================================================
-\section{Revised Plan and Final Goals}\label{sec:plan}
+\section{Discussion and Conclusion}\label{sec:conclusion}
 
-Despite a one-week slip in dataset access, the extended models are done. Remaining: Nov.~17--20 TF-IDF tuning, a second encoder, audio vs.\ lyrics by category; Nov.~21--27 leakage check, paired tests, one test-set run; Nov.~28--Dec.~4 final paper. Final-report goals:
+Lyrics alone predict social tags far better than chance, but unevenly: genres with distinctive vocabulary are easy, while mood is hard both because it is expressed indirectly and because mood tags are rare in Music4All. A simple TF-IDF model is hard to beat; sentence embeddings and classifier chains do not beat it on their own, but fusing TF-IDF with embeddings does. Audio is stronger overall, yet lyrics are the better source for mood and theme, and combining the two is best.
 
-\textbf{Basic:} the frozen dataset, shared harness and TF-IDF baselines, plus a sentence-embedding model, all evaluated once on the test split, with per-category results answering RQ1 and RQ2.
+\textbf{Limitations.} Social tags are noisy and incomplete, so some ``errors'' are missing labels. The audio comparison covers only 10k songs, fusion weights are tuned on the same validation songs used to select thresholds, and theme has only four tags. Validation results for the advanced models (\tabref{tab:main}, \tabref{tab:audio}) are optimistic; the test numbers are the ones to cite.
 
-\textbf{Expected:} classifier chains vs.\ binary relevance (RQ3), tuned thresholds for all models, stylistic features, error analysis of mood tags, bootstrap CIs with paired tests per research question, the leakage check, and the MFCC audio baseline on the 10k-song subset (clips now obtained).
-
-\textbf{Advanced:} a fine-tuned transformer, late fusion of TF-IDF and embedding models, a pretrained audio embedding with audio--lyrics fusion, and per-tag significance tests with Benjamini--Hochberg correction.
+\textbf{Future work.} Fine-tuning a transformer on lyrics with a GPU, adding fusion weights per category, and a larger audio subset are natural next steps; the frozen splits and harness in our repository make these directly comparable with the results here.
 
 \bibliography{refs}
 
