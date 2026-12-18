@@ -1,0 +1,22 @@
+{
+ "model_dir": "minilm_torch/ (built with scripts/onnx_minilm_to_torch.py)",
+ "ckpt_dir": "data/processed/finetune_minilm (not committed)",
+ "max_len": 256,
+ "epochs": 2,
+ "batch": 16,
+ "lr": 5e-05,
+ "head_lr": 0.001,
+ "warmup": 0.06,
+ "dropout": 0.1,
+ "threads": 2,
+ "ckpt_every": 300,
+ "n_boot": 200,
+ "limit": 0,
+ "selected_epoch": 2,
+ "fusion_weight_tfidf": 0.6,
+ "train_songs": 57348,
+ "train_hours": 3.64,
+ "torch": "2.16.0+cu132",
+ "model": "sentence-transformers/all-MiniLM-L6-v2 weights (fp32), PyTorch BertModel",
+ "test_evaluated": false
+}
