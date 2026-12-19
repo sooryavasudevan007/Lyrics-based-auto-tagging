@@ -1,0 +1,22 @@
+{
+ "utc": "2026-12-18T04:54:52.263267+00:00",
+ "split": "test",
+ "test_evaluated": true,
+ "n": {
+  "train": 6857,
+  "val": 1555,
+  "test": 1588
+ },
+ "fusion_audio_weights": {
+  "mfcc+lyrics_lr": 0.4,
+  "mfcc+lyrics_svm": 0.5
+ },
+ "lyrics_model": "matched_tfidf_style_lr",
+ "classifiers": [
+  "lr",
+  "svm"
+ ],
+ "n_boot": 1000,
+ "seed": 575,
+ "vggish": false
+}
