@@ -14,6 +14,8 @@ Frozen settings (from the validation results in results/):
   tfidf_lr_c3              TF-IDF + LR, C = 3 (grid on val)            (Mansoor)
   minilm, bge              first 256-token window, standardised, LR C = 0.1 (Mansoor)
   fusion3                  0.70 tfidf_lr_c3 + 0.15 minilm + 0.15 bge   (Mansoor)
+  minilm_ft                MiniLM fine-tuned end-to-end, epoch 2       (Mansoor)
+  fusion_ft                0.60 tfidf_lr_c3 + 0.40 minilm_ft           (Mansoor)
 
 The embedding models need data/processed/emb_minilm and emb_bge from
 scripts/embed_lyrics.py, so they run on the machine that holds those caches.
@@ -23,6 +25,7 @@ resumed, and summary rows from several machines are merged into one table.
 Usage:
   python scripts/run_test.py --models popularity random tfidf_lr tfidf_svm tfidf_nb
   python scripts/run_test.py --models tfidf_lr_c3 minilm bge fusion3
+  python scripts/run_test.py --models minilm_ft fusion_ft --ft-model-dir /path/to/minilm_torch
   python scripts/run_test.py --models all --n-boot 1000
 """
 import argparse
@@ -50,12 +53,15 @@ OUT = C.ROOT / "results" / "test"
 SCORES = OUT / "scores"
 TFIDF_MODELS = ["tfidf_lr", "tfidf_svm", "tfidf_nb", "tfidf_lr_c3"]
 EMB_MODELS = {"minilm": "emb_minilm", "bge": "emb_bge"}
-ALL = ["popularity", "random", *TFIDF_MODELS, *EMB_MODELS, "fusion3"]
-FUSION = {"tfidf_lr_c3": 0.70, "minilm": 0.15, "bge": 0.15}   # w = 0.7 chosen on val
+ALL = ["popularity", "random", *TFIDF_MODELS, *EMB_MODELS, "fusion3", "minilm_ft", "fusion_ft"]
+FUSIONS = {"fusion3": {"tfidf_lr_c3": 0.70, "minilm": 0.15, "bge": 0.15},   # weights chosen on val
+           "fusion_ft": {"tfidf_lr_c3": 0.60, "minilm_ft": 0.40}}
+FT_EPOCH = 2                                                                # chosen on val
 EMB_C = 0.1
 # (A, B): A minus B; the first pair also gets per-tag AP tests with BH correction
 PAIRS = [("tfidf_lr", "tfidf_svm"), ("tfidf_lr_c3", "tfidf_lr"), ("minilm", "tfidf_lr_c3"),
-         ("bge", "tfidf_lr_c3"), ("fusion3", "tfidf_lr_c3")]
+         ("bge", "tfidf_lr_c3"), ("fusion3", "tfidf_lr_c3"), ("minilm_ft", "tfidf_lr_c3"),
+         ("minilm_ft", "minilm"), ("fusion_ft", "tfidf_lr_c3"), ("fusion_ft", "fusion3")]
 
 
 def log(m):
@@ -100,7 +106,26 @@ def fit_emb_lr(Xtr, Ytr):
         return OneVsRestClassifier(LogisticRegression(C=EMB_C, max_iter=1000), n_jobs=N_JOBS).fit(Xtr, Ytr)
 
 
-def score_model(name, train, val, test, X):
+def finetuned_scores(val, test, args):
+    """Score Mansoor's frozen fine-tuned checkpoint (no training here)."""
+    import torch
+    from tokenizers import Tokenizer
+    from run_mansoor_finetune import Tagger, first_window, predict
+    if not args.ft_model_dir:
+        raise SystemExit("minilm_ft needs --ft-model-dir (the PyTorch MiniLM folder used for fine-tuning)")
+    ck = Path(args.ft_ckpt_dir)
+    torch.set_num_threads(args.threads)
+    tok = Tokenizer.from_file(str(Path(args.ft_model_dir) / "tokenizer.json"))
+    tok.no_padding(); tok.no_truncation()
+    model = Tagger(args.ft_model_dir, len(test.tags), 0.1)
+    model.load_state_dict(torch.load(ck / f"model_ep{FT_EPOCH}.pt", map_location="cpu"))
+    cached = ck / f"val_scores_ep{FT_EPOCH}.npy"
+    S_va = np.load(cached).astype(float) if cached.exists() else predict(model, first_window(tok, val.texts, 256))
+    S_te = predict(model, first_window(tok, test.texts, 256))
+    return S_va, S_te.astype(float)
+
+
+def score_model(name, train, val, test, X, args=None):
     """Return (S_val, S_test, fit seconds). X caches the TF-IDF matrices."""
     t0 = time.time()
     if name in TFIDF_MODELS:
@@ -120,13 +145,17 @@ def score_model(name, train, val, test, X):
         Xtr, Xva, Xte = emb_features(name, train, val, test)
         m = fit_emb_lr(Xtr, train.Y)
         return m.predict_proba(Xva), m.predict_proba(Xte), time.time() - t0
-    if name == "fusion3":
-        missing = [p for p in FUSION if not (SCORES / f"{p}.npz").exists()]
+    if name == "minilm_ft":
+        S_va, S_te = finetuned_scores(val, test, args)
+        return S_va, S_te, time.time() - t0
+    if name in FUSIONS:
+        W = FUSIONS[name]
+        missing = [p for p in W if not (SCORES / f"{p}.npz").exists()]
         if missing:
-            raise SystemExit(f"fusion3 needs the test scores of {missing} first")
-        parts = {p: load(p) for p in FUSION}
-        return (sum(w * parts[p][0] for p, w in FUSION.items()),
-                sum(w * parts[p][1] for p, w in FUSION.items()), 0.0)
+            raise SystemExit(f"{name} needs the test scores of {missing} first")
+        parts = {p: load(p) for p in W}
+        return (sum(w * parts[p][0] for p, w in W.items()),
+                sum(w * parts[p][1] for p, w in W.items()), 0.0)
     raise ValueError(name)
 
 
@@ -135,10 +164,12 @@ def main():
     ap.add_argument("--models", nargs="+", default=["all"], choices=ALL + ["all"])
     ap.add_argument("--n-boot", type=int, default=1000, help="artist-bootstrap resamples")
     ap.add_argument("--force", action="store_true", help="refit even if cached scores exist")
+    ap.add_argument("--ft-model-dir", help="PyTorch MiniLM folder (config.json, model.safetensors, tokenizer.json)")
+    ap.add_argument("--ft-ckpt-dir", default=str(C.PROCESSED_DIR / "finetune_minilm"))
+    ap.add_argument("--threads", type=int, default=2)
     args = ap.parse_args()
     models = ALL if "all" in args.models else [m for m in ALL if m in args.models]
-    if "fusion3" in models:      # its parts must be scored first
-        models = [m for m in models if m != "fusion3"] + ["fusion3"]
+    models = [m for m in models if m not in FUSIONS] + [m for m in models if m in FUSIONS]  # parts first
     OUT.mkdir(parents=True, exist_ok=True); SCORES.mkdir(exist_ok=True)
 
     train, val, test = load_split("train"), load_split("val"), load_split("test")
@@ -164,7 +195,7 @@ def main():
                 S_va, S_te, th, fit_s = load(name)
                 log("  using cached scores")
             else:
-                S_va, S_te, fit_s = score_model(name, train, val, test, X)
+                S_va, S_te, fit_s = score_model(name, train, val, test, X, args)
                 th = tune_thresholds(val.Y, S_va)          # thresholds come from VAL only
                 save(name, S_va, S_te, th, fit_s)
             r_val = evaluate(val.Y, S_va, val.ids, val.tags, cats, thresholds=th).summary
@@ -238,7 +269,7 @@ def main():
     info["runs"].append({"utc": datetime.now(timezone.utc).isoformat(), "host": platform.node(),
                          "models": models, "n_boot": args.n_boot, "seed": C.SEED,
                          "n_train": len(train.ids), "n_val": len(val.ids), "n_test": len(test.ids),
-                         "fusion_weights": FUSION, "emb_C": EMB_C})
+                         "fusion_weights": FUSIONS, "ft_epoch": FT_EPOCH, "emb_C": EMB_C})
     json.dump(info, open(info_f, "w"), indent=1)
     log("\n" + "\n".join(md) + f"\n\nSaved to {OUT}")
 
